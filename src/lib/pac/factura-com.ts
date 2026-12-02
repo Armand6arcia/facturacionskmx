@@ -654,6 +654,11 @@ export class FacturaComPacClient implements PacClient {
 
       if (serieId) body.Serie = Number.isNaN(Number(serieId)) ? serieId : Number(serieId);
 
+      // Fecha retroactiva personalizada (hasta 72 horas hacia atrás según SAT / Factura.com)
+      if (payload.fechaFromApi && payload.fechaFromApi.trim()) {
+        body.FechaFromAPI = payload.fechaFromApi.trim();
+      }
+
       // Número de orden / pedido para control interno y aparición en columna Orden de Factura.com y PDF
       const orderNum = payload.numOrder || payload.docNumber;
       if (orderNum) {

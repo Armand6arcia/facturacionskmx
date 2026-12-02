@@ -603,5 +603,69 @@ describe("FacturaComPacClient", () => {
       );
     });
   });
+
+  describe("emisión retroactiva con FechaFromAPI", () => {
+    beforeEach(() => {
+      process.env.FACTURA_COM_API_KEY = "test_api_key";
+      process.env.FACTURA_COM_SECRET_KEY = "test_secret_key";
+      process.env.FACTURA_COM_ENVIRONMENT = "sandbox";
+    });
+
+    it("envía FechaFromAPI cuando el payload incluye fechaFromApi (hasta 72h atrás)", async () => {
+      let capturedBody: any = null;
+      global.fetch = vi.fn().mockImplementation(async (url: string, init?: any) => {
+        if (url.includes("/v4/cfdi40/create")) {
+          capturedBody = JSON.parse(init.body);
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                response: "success",
+                data: { UUID: "mock-backdate-uuid", Folio: "102", Serie: "A" },
+              }),
+          };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ data: [] }) };
+      }) as any;
+
+      const client = new FacturaComPacClient();
+      const result = await client.timbrar({
+        ...mockPayload,
+        fecha: "2026-11-30T23:55:00",
+        fechaFromApi: "2026-11-30T23:55:00",
+      });
+
+      expect(result.success).toBe(true);
+      expect(capturedBody).not.toBeNull();
+      expect(capturedBody.FechaFromAPI).toBe("2026-11-30T23:55:00");
+    });
+
+    it("NO envía FechaFromAPI cuando se emite con fecha actual (sin fechaFromApi)", async () => {
+      let capturedBody: any = null;
+      global.fetch = vi.fn().mockImplementation(async (url: string, init?: any) => {
+        if (url.includes("/v4/cfdi40/create")) {
+          capturedBody = JSON.parse(init.body);
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                response: "success",
+                data: { UUID: "mock-today-uuid", Folio: "103", Serie: "A" },
+              }),
+          };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ data: [] }) };
+      }) as any;
+
+      const client = new FacturaComPacClient();
+      const result = await client.timbrar(mockPayload);
+
+      expect(result.success).toBe(true);
+      expect(capturedBody).not.toBeNull();
+      expect(capturedBody.FechaFromAPI).toBeUndefined();
+    });
+  });
 });
 

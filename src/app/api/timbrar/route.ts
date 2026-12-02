@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getPacClient } from "@/lib/pac/factory";
 import { checkDocumentAlerts } from "@/lib/alerts/checker";
 import { CfdiPayload } from "@/lib/pac/pac-interface";
+import { getMexicoDateParts, resolveCfdiEmissionDate } from "@/lib/date/cfdi-date";
 import {
   isDeliveryFeeItem,
   CLAVE_PROD_ENVIO_DEFAULT,
@@ -163,6 +164,12 @@ export async function POST(req: NextRequest) {
         (doc.rfcReceptor && doc.rfcReceptor.trim().toUpperCase() === "XAXX010101000") ||
         (doc.nombreReceptor && doc.nombreReceptor.toUpperCase().trim() === "PUBLICO EN GENERAL"));
 
+    // Validar y resolver fecha de emisión (hora de México, hasta 72 horas atrás para Factura.com)
+    const resolvedFecha = resolveCfdiEmissionDate(doc.fechaEmision || new Date());
+    if (resolvedFecha.error) {
+      return NextResponse.json({ error: resolvedFecha.error }, { status: 400 });
+    }
+
     let informacionGlobalPayload: any = undefined;
     if (isPublicoGeneral) {
       let parsedInfo: any = {};
@@ -174,9 +181,9 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const fechaDoc = doc.fechaEmision ? new Date(doc.fechaEmision) : new Date();
-      const mesActual = String(fechaDoc.getMonth() + 1).padStart(2, "0");
-      const anioActual = fechaDoc.getFullYear();
+      const fechaParts = getMexicoDateParts(resolvedFecha.dateObj);
+      const mesActual = fechaParts.month;
+      const anioActual = Number(fechaParts.year);
 
       informacionGlobalPayload = {
         periodicidad: String(parsedInfo.periodicidad || "01"),
@@ -219,7 +226,8 @@ export async function POST(req: NextRequest) {
       folio: doc.folio,
       docNumber: doc.docNumber,
       numOrder: doc.docNumber,
-      fecha: doc.fechaEmision.toISOString().replace(/\.\d{3}Z$/, ""),
+      fecha: resolvedFecha.fecha,
+      fechaFromApi: resolvedFecha.fechaFromApi,
       formaPago: doc.formaPago,
       metodoPago: doc.metodoPago,
       moneda: "MXN",

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { calculateDocumentTaxes, round2 } from "@/lib/tax/calculator";
 import { checkDocumentAlerts } from "@/lib/alerts/checker";
+import { resolveCfdiEmissionDate } from "@/lib/date/cfdi-date";
 
 export async function GET(
   req: NextRequest,
@@ -202,7 +203,13 @@ export async function PATCH(
     if (body.formaPago !== undefined) updateData.formaPago = body.formaPago;
     if (body.metodoPago !== undefined) updateData.metodoPago = body.metodoPago;
     if (body.serie !== undefined) updateData.serie = body.serie;
-    if (body.fechaEmision) updateData.fechaEmision = new Date(body.fechaEmision);
+    if (body.fechaEmision) {
+      const resolvedFecha = resolveCfdiEmissionDate(body.fechaEmision);
+      if (resolvedFecha.error) {
+        return NextResponse.json({ error: resolvedFecha.error }, { status: 400 });
+      }
+      updateData.fechaEmision = resolvedFecha.dateObj;
+    }
     if (body.infoGlobal) updateData.infoGlobal = JSON.stringify(body.infoGlobal);
     if (body.datosExtranjero) updateData.datosExtranjero = JSON.stringify(body.datosExtranjero);
     if (body.datosCartaPorte) updateData.datosCartaPorte = JSON.stringify(body.datosCartaPorte);

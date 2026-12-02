@@ -76,6 +76,7 @@ export interface CfdiPayload {
   docNumber?: string;
   numOrder?: string;
   fecha: string; // YYYY-MM-DDTHH:mm:ss
+  fechaFromApi?: string; // YYYY-MM-DDTHH:mm:ss (solo para emisión retroactiva hasta 72h en Factura.com)
   formaPago: string;
   metodoPago: string;
   moneda: string; // "MXN"

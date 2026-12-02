@@ -15,6 +15,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { numeroALetras } from "@/lib/tax/number-to-words";
+import { getMexicoDateParts } from "@/lib/date/cfdi-date";
 
 const FORMAS_PAGO: Record<string, string> = {
   "01": "01 - Efectivo",
@@ -185,11 +186,11 @@ export default function FacturaPage() {
   const usoCfdiLabel = USOS_CFDI[usoCfdiVal] || `${usoCfdiVal} - Adquisición de mercancías`;
 
   const fechaExpedicionStr = documento.fechaEmision
-    ? new Date(documento.fechaEmision).toISOString().slice(0, 19)
-    : new Date().toISOString().slice(0, 19);
+    ? getMexicoDateParts(new Date(documento.fechaEmision)).dateTimeStr
+    : getMexicoDateParts(new Date()).dateTimeStr;
 
   const fechaTimbradoStr = timbre?.fechaTimbrado
-    ? new Date(timbre.fechaTimbrado).toISOString().slice(0, 19)
+    ? getMexicoDateParts(new Date(timbre.fechaTimbrado)).dateTimeStr
     : fechaExpedicionStr;
 
   const totalEnLetras = numeroALetras(documento.total || 0);

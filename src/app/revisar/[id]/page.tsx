@@ -31,6 +31,11 @@ import {
 import { SkuResolverModal } from "@/components/sku-resolver-modal";
 import { NewClientModal } from "@/components/new-client-modal";
 import { isDeliveryFeeItem } from "@/lib/sat/catalog-defaults";
+import {
+  getMexicoDateParts,
+  getMexicoMinBackdateStr,
+  getMexicoTodayStr,
+} from "@/lib/date/cfdi-date";
 
 export default function ReviewPage() {
   const router = useRouter();
@@ -124,7 +129,9 @@ export default function ReviewPage() {
   const [formaPago, setFormaPago] = useState("03");
   const [metodoPago, setMetodoPago] = useState("PUE");
   const [usoCfdi, setUsoCfdi] = useState("G01");
-  const [fechaEmision, setFechaEmision] = useState(() => new Date().toISOString().slice(0, 10));
+  const maxFechaEmision = getMexicoTodayStr();
+  const minFechaEmision = getMexicoMinBackdateStr();
+  const [fechaEmision, setFechaEmision] = useState(() => getMexicoTodayStr());
   const [serie, setSerie] = useState("F");
   const [numOrder, setNumOrder] = useState("");
 
@@ -174,6 +181,14 @@ export default function ReviewPage() {
       }
       if (data.documento.usoCfdi) {
         setUsoCfdi(data.documento.usoCfdi);
+      }
+      if (data.documento.fechaEmision) {
+        const docFechaMx = getMexicoDateParts(new Date(data.documento.fechaEmision)).dateStr;
+        const todayMx = getMexicoTodayStr();
+        const minMx = getMexicoMinBackdateStr();
+        if (docFechaMx >= minMx && docFechaMx <= todayMx) {
+          setFechaEmision(docFechaMx);
+        }
       }
       if (data.documento.cliente) {
         setSelectedCliente(data.documento.cliente);
@@ -336,10 +351,11 @@ export default function ReviewPage() {
       body: JSON.stringify(patchBody),
     });
 
-    if (res.ok) {
-      const d = await res.json();
-      setDocumento(d.documento);
+    const d = await res.json();
+    if (!res.ok) {
+      throw new Error(d.error || "Error al guardar la configuración de la factura.");
     }
+    setDocumento(d.documento);
   };
 
   // Facturar CFDI 4.0
@@ -1358,9 +1374,20 @@ export default function ReviewPage() {
                   <input
                     type="date"
                     value={fechaEmision}
+                    min={minFechaEmision}
+                    max={maxFechaEmision}
                     onChange={(e) => setFechaEmision(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg bg-white font-medium text-slate-800"
+                    className="w-full px-3 py-2 border rounded-lg bg-white font-medium text-slate-800 focus:ring-2 focus:ring-blue-500"
                   />
+                  {fechaEmision && fechaEmision < maxFechaEmision ? (
+                    <p className="text-[11px] text-blue-700 font-medium mt-1">
+                      Se timbrará con fecha del {fechaEmision.split("-").reverse().join("/")} (23:55 hrs, dentro del margen de 72 hrs del SAT).
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Permite emitir con fecha de hoy o hasta 72 hrs atrás (SAT / Factura.com).
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
