@@ -12,6 +12,13 @@ import {
   Sparkles,
   Edit2,
 } from "lucide-react";
+import {
+  getRegimenesPermitidosParaRfc,
+  isUsoCfdiCompatibleConRegimen,
+  REGIMENES_FISCALES_SAT,
+  USOS_CFDI_SAT,
+  validarRegimenFiscalSat,
+} from "@/lib/sat/regimen-validator";
 
 interface NewClientModalProps {
   isOpen: boolean;
@@ -121,8 +128,19 @@ export function NewClientModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+
+    const check = validarRegimenFiscalSat({
+      rfc: rfc.trim().toUpperCase(),
+      regimenFiscal,
+      usoCfdi,
+    });
+    if (!check.valid) {
+      setError(check.error || "El régimen fiscal o Uso CFDI no es válido para este RFC.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       if (clientToEdit) {
@@ -344,18 +362,25 @@ export function NewClientModal({
                 </label>
                 <select
                   value={regimenFiscal}
-                  onChange={(e) => setRegimenFiscal(e.target.value)}
+                  onChange={(e) => {
+                    const nextRegimen = e.target.value;
+                    setRegimenFiscal(nextRegimen);
+                    if (!isUsoCfdiCompatibleConRegimen(usoCfdi, nextRegimen)) {
+                      setUsoCfdi(nextRegimen === "616" || nextRegimen === "605" ? "S01" : "G03");
+                    }
+                  }}
                   className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value="601">601 - General de Ley Personas Morales</option>
-                  <option value="612">612 - Personas Físicas con Actividades Empresariales</option>
-                  <option value="626">626 - Régimen Simplificado de Confianza (RESICO)</option>
-                  <option value="603">603 - Personas Morales con Fines no Lucrativos</option>
-                  <option value="605">605 - Sueldos y Salarios</option>
-                  <option value="606">606 - Arrendamiento</option>
-                  <option value="616">616 - Sin obligaciones fiscales</option>
-                  <option value="621">621 - Incorporación Fiscal</option>
-                  <option value="625">625 - Plataformas Tecnológicas</option>
+                  {getRegimenesPermitidosParaRfc(rfc).map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.code} - {r.label}
+                    </option>
+                  ))}
+                  {!getRegimenesPermitidosParaRfc(rfc).some((r) => r.code === regimenFiscal) && regimenFiscal && (
+                    <option value={regimenFiscal} disabled>
+                      {regimenFiscal} - {REGIMENES_FISCALES_SAT.find((r) => r.code === regimenFiscal)?.label || "Régimen no corresponde al RFC"}
+                    </option>
+                  )}
                 </select>
               </div>
             </div>
@@ -369,10 +394,13 @@ export function NewClientModal({
                 onChange={(e) => setUsoCfdi(e.target.value)}
                 className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500"
               >
-                <option value="G03">G03 - Gastos en general</option>
-                <option value="G01">G01 - Adquisición de mercancías</option>
-                <option value="S01">S01 - Sin efectos fiscales</option>
-                <option value="CP01">CP01 - Pagos</option>
+                {USOS_CFDI_SAT.filter((u) =>
+                  u.regimenesPermitidos.includes(regimenFiscal)
+                ).map((u) => (
+                  <option key={u.code} value={u.code}>
+                    {u.label}
+                  </option>
+                ))}
               </select>
             </div>
 

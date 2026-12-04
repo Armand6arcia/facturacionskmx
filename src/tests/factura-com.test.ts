@@ -667,5 +667,84 @@ describe("FacturaComPacClient", () => {
       expect(capturedBody.FechaFromAPI).toBeUndefined();
     });
   });
+
+  describe("validación de régimen fiscal con Factura.com", () => {
+    beforeEach(() => {
+      process.env.FACTURA_COM_API_KEY = "test_api_key";
+      process.env.FACTURA_COM_SECRET_KEY = "test_secret_key";
+      process.env.FACTURA_COM_ENVIRONMENT = "sandbox";
+    });
+
+    it("envía RegimenFiscalR en el nodo Receptor al timbrar y lee RegimenId desde v1/clients", async () => {
+      let capturedBody: any = null;
+      global.fetch = vi.fn().mockImplementation(async (url: string, init?: any) => {
+        if (url.includes("/v1/clients/rfc/EKU9003173C9")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                status: "success",
+                data: {
+                  UID: "uid-kemper-601",
+                  RFC: "EKU9003173C9",
+                  RegimenId: "601",
+                  CodigoPostal: "06600",
+                  UsoCFDI: "G03",
+                  Contacto: { Email: "fiscal@kemper.mx" },
+                },
+              }),
+          };
+        }
+        if (url.includes("/v4/cfdi40/create")) {
+          capturedBody = JSON.parse(init.body);
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                response: "success",
+                data: { UUID: "mock-regimen-uuid", Folio: "104", Serie: "A" },
+              }),
+          };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ data: [] }) };
+      }) as any;
+
+      const client = new FacturaComPacClient();
+      const detalle = await client.obtenerClienteDetallePorRfc("EKU9003173C9");
+      expect(detalle?.regimenFiscal).toBe("601");
+      expect(detalle?.codigoPostal).toBe("06600");
+      expect(detalle?.email).toBe("fiscal@kemper.mx");
+
+      const result = await client.timbrar(mockPayload);
+      expect(result.success).toBe(true);
+      expect(capturedBody.Receptor.RegimenFiscalR).toBe("601");
+    });
+
+    it("devuelve error claro INVALID_REGIMEN_FISCAL cuando el SAT rechaza por régimen incorrecto", async () => {
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes("/v4/cfdi40/create")) {
+          return {
+            ok: false,
+            status: 400,
+            text: async () =>
+              JSON.stringify({
+                response: "error",
+                message: "CFDI40158 - El campo RegimenFiscalReceptor no corresponde con el tipo de persona o padrón del SAT.",
+              }),
+          };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ data: [] }) };
+      }) as any;
+
+      const client = new FacturaComPacClient();
+      const result = await client.timbrar(mockPayload);
+
+      expect(result.success).toBe(false);
+      expect(result.errorCode).toBe("INVALID_REGIMEN_FISCAL");
+      expect(result.errorMessage).toContain("régimen fiscal del cliente");
+    });
+  });
 });
 

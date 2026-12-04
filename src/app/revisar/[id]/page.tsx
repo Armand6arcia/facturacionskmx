@@ -36,6 +36,7 @@ import {
   getMexicoMinBackdateStr,
   getMexicoTodayStr,
 } from "@/lib/date/cfdi-date";
+import { getRegimenLabel, validarRegimenFiscalSat } from "@/lib/sat/regimen-validator";
 
 export default function ReviewPage() {
   const router = useRouter();
@@ -426,11 +427,23 @@ export default function ReviewPage() {
     (a) => a.id.startsWith("PROMO_") || a.id.startsWith("REF_") || a.id.startsWith("QTY_") || a.id === "MULTIPLE_PI_NO"
   );
 
+  // Validación de Régimen Fiscal y Uso CFDI del cliente seleccionado
+  const clienteRegimenCheck =
+    tipoFactura === "CLIENTE" && selectedCliente
+      ? validarRegimenFiscalSat({
+          rfc: selectedCliente.rfc,
+          regimenFiscal: selectedCliente.regimenFiscal,
+          usoCfdi,
+        })
+      : { valid: true };
+
   // Validación de Paso 2 para habilitar botón de Facturar
   const isPaso2Listo = () => {
     if (unmappedSkus.length > 0) return false;
     if (tipoFactura === "CLIENTE") {
-      return Boolean(selectedCliente && selectedCliente.rfc && selectedCliente.razonSocial);
+      if (!selectedCliente || !selectedCliente.rfc || !selectedCliente.razonSocial) return false;
+      if (!clienteRegimenCheck.valid) return false;
+      return true;
     }
     return true;
   };
@@ -1098,8 +1111,27 @@ export default function ReviewPage() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600 pt-2 border-t">
                         <div><b>Código Postal Fiscal:</b> {selectedCliente.codigoPostal}</div>
-                        <div><b>Régimen Fiscal:</b> {selectedCliente.regimenFiscal}</div>
+                        <div><b>Régimen Fiscal:</b> {getRegimenLabel(selectedCliente.regimenFiscal)}</div>
                       </div>
+                      {!clienteRegimenCheck.valid && (
+                        <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 space-y-2">
+                          <div className="flex items-start gap-2">
+                            <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                            <span>{clienteRegimenCheck.error}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClientToEdit(selectedCliente);
+                              setIsClientModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md font-bold text-[11px] transition"
+                          >
+                            <Edit2 className="h-3 w-3" />
+                            Corregir régimen del cliente
+                          </button>
+                        </div>
+                      )}
                       <div className="pt-2 border-t">
                         <label className="block font-bold text-slate-700 mb-1">
                           Uso de CFDI para esta factura:
@@ -1469,12 +1501,25 @@ export default function ReviewPage() {
               </div>
 
               {pacError && (
-                <div className="p-3 bg-red-950/80 border border-red-800 rounded-xl text-xs text-red-200 space-y-1">
+                <div className="p-3 bg-red-950/80 border border-red-800 rounded-xl text-xs text-red-200 space-y-2">
                   <div className="font-bold flex items-center gap-1.5 text-red-300">
                     <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
                     Respuesta del PAC:
                   </div>
                   <p>{pacError}</p>
+                  {tipoFactura === "CLIENTE" && selectedCliente && /régimen|regimen|CFDI40158|CFDI40161|CFDI40148/i.test(pacError) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClientToEdit(selectedCliente);
+                        setIsClientModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg font-bold text-[11px] transition"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" />
+                      Corregir régimen del cliente ahora
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1506,6 +1551,8 @@ export default function ReviewPage() {
                 <p className="text-[11px] text-center text-amber-400 font-medium">
                   {tipoFactura === "CLIENTE" && !selectedCliente
                     ? "⚠️ Selecciona un cliente en el buscador para habilitar el botón de Facturar."
+                    : tipoFactura === "CLIENTE" && !clienteRegimenCheck.valid
+                    ? "⚠️ Corrige el régimen fiscal o Uso CFDI del cliente para habilitar el timbrado."
                     : "⚠️ Resuelve las partidas pendientes en el Paso 1 para facturar."}
                 </p>
               )}
@@ -1545,6 +1592,7 @@ export default function ReviewPage() {
           setSelectedCliente(updatedClient);
           setClientSearch(updatedClient.razonSocial);
           if (updatedClient.usoCfdiDefault) setUsoCfdi(updatedClient.usoCfdiDefault);
+          setPacError(null);
         }}
       />
     </div>

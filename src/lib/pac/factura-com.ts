@@ -198,6 +198,81 @@ export class FacturaComPacClient implements PacClient {
   }
 
   /**
+   * Obtiene los datos fiscales detallados de un cliente en Factura.com por RFC.
+   * Lee las claves reales de la API v1/clients (RegimenId, CodigoPostal, UsoCFDI, Contacto.Email, etc.).
+   */
+  async obtenerClienteDetallePorRfc(rfc: string): Promise<{
+    uid?: string;
+    rfc: string;
+    razonSocial?: string;
+    codigoPostal?: string;
+    regimenFiscal?: string;
+    usoCfdi?: string;
+    email?: string;
+  } | null> {
+    const cleanRfc = rfc.trim().toUpperCase();
+    if (!cleanRfc || !this.apiKey || !this.secretKey) return null;
+
+    const parseRawClient = (raw: any) => {
+      if (!raw || typeof raw !== "object") return null;
+      const dataObj = raw.data && !Array.isArray(raw.data) ? raw.data : raw.Data && !Array.isArray(raw.Data) ? raw.Data : raw;
+      if (!dataObj || typeof dataObj !== "object") return null;
+
+      const uid = this.findKey(dataObj, ["UID", "uid"]);
+      const reg = dataObj.RegimenId ?? dataObj.regimenId ?? dataObj.regimen ?? dataObj.tax_regime ?? dataObj.regimen_fiscal ?? dataObj.RegimenFiscal;
+      const cp = dataObj.CodigoPostal ?? dataObj.codigoPostal ?? dataObj.codpos ?? dataObj.codigo_postal ?? dataObj.postal_code ?? dataObj.cp;
+      const razons = dataObj.RazonSocial ?? dataObj.razons ?? dataObj.razon_social ?? dataObj.legal_name ?? dataObj.nombre;
+      const uso = dataObj.UsoCFDI ?? dataObj.usoCFDI ?? dataObj.cfdi_use ?? dataObj.uso_cfdi;
+      const email = dataObj.Contacto?.Email ?? dataObj.Contacto?.email ?? dataObj.email ?? dataObj.correo;
+
+      if (!uid && !reg && !cp && !razons) return null;
+
+      return {
+        uid: uid ? String(uid) : undefined,
+        rfc: String(dataObj.RFC ?? dataObj.rfc ?? dataObj.Rfc ?? cleanRfc).trim().toUpperCase(),
+        razonSocial: razons ? String(razons).trim() : undefined,
+        codigoPostal: cp ? String(cp).trim() : undefined,
+        regimenFiscal: reg !== undefined && reg !== null && String(reg).trim() !== "" ? String(reg).trim() : undefined,
+        usoCfdi: uso ? String(uso).trim().toUpperCase() : undefined,
+        email: email ? String(email).trim() : undefined,
+      };
+    };
+
+    const endpoints = [
+      `/v1/clients/rfc/${encodeURIComponent(cleanRfc)}`,
+      `/v1/clients/${encodeURIComponent(cleanRfc)}`,
+      `/v1/clients?rfc=${encodeURIComponent(cleanRfc)}`,
+    ];
+
+    for (const ep of endpoints) {
+      try {
+        const res = await this.request("GET", ep);
+        if (res.isJson && res.ok && !this.isErrorPayload(res.json)) {
+          const list = Array.isArray(res.json?.data)
+            ? res.json.data
+            : Array.isArray(res.json?.Data)
+            ? res.json.Data
+            : Array.isArray(res.json)
+            ? res.json
+            : null;
+          if (list) {
+            const match = list.find(
+              (c: any) => String(c.RFC ?? c.rfc ?? c.Rfc ?? "").trim().toUpperCase() === cleanRfc
+            );
+            const parsed = parseRawClient(match);
+            if (parsed) return parsed;
+          } else {
+            const parsed = parseRawClient(res.json);
+            if (parsed) return parsed;
+          }
+        }
+      } catch {}
+    }
+
+    return null;
+  }
+
+  /**
    * Busca un cliente en Factura.com específicamente por su RFC.
    * Utiliza las rutas directas /v1/clients/rfc/{RFC}, /v1/clients/{RFC},
    * filtrado por query parameter, o búsqueda en catálogo.
@@ -622,6 +697,7 @@ export class FacturaComPacClient implements PacClient {
             Rfc: rfcReceptor,
             Nombre: nombreNormalizado,
             DomicilioFiscalReceptor: domicilioFiscalReceptor,
+            RegimenFiscalR: regimenReceptor,
             RegimenFiscalReceptor: regimenReceptor,
             RegimenFiscal: regimenReceptor,
             UsoCFDI: usoCfdiReceptor,
@@ -631,6 +707,7 @@ export class FacturaComPacClient implements PacClient {
             Rfc: rfcReceptor,
             Nombre: nombreNormalizado,
             DomicilioFiscalReceptor: domicilioFiscalReceptor,
+            RegimenFiscalR: regimenReceptor,
             RegimenFiscalReceptor: regimenReceptor,
             RegimenFiscal: regimenReceptor,
             UsoCFDI: usoCfdiReceptor,
@@ -697,15 +774,22 @@ export class FacturaComPacClient implements PacClient {
 
       const json = res.json;
       if (!res.ok || this.isErrorPayload(json)) {
-        const errorMsg = this.extractErrorMessage(
+        const rawErrorMsg = this.extractErrorMessage(
           json,
           `Error ${res.status} devuelto por Factura.com`
         );
-        console.error("[FacturaCom] Error al timbrar:", errorMsg, JSON.stringify(json).slice(0, 800));
+        console.error("[FacturaCom] Error al timbrar:", rawErrorMsg, JSON.stringify(json).slice(0, 800));
+
+        const esErrorRegimen =
+          /CFDI40158|CFDI40161|CFDI40148|regimen\s*fiscal|RegimenFiscal/i.test(rawErrorMsg);
+        const errorMsg = esErrorRegimen
+          ? `El régimen fiscal del cliente (${regimenReceptor}) no corresponde con el registrado ante el SAT para el RFC ${rfcReceptor}. Corrige el régimen fiscal del cliente y vuelve a intentar. (${rawErrorMsg})`
+          : rawErrorMsg;
+
         return {
           success: false,
           errorMessage: errorMsg,
-          errorCode: String(json?.code || res.status),
+          errorCode: esErrorRegimen ? "INVALID_REGIMEN_FISCAL" : String(json?.code || res.status),
         };
       }
 

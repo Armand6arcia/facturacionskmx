@@ -42,15 +42,15 @@ export async function POST(req: NextRequest) {
     let actualizados = 0;
 
     for (const raw of clientesFactura) {
-      const rfc = (raw.rfc || raw.Rfc || raw.RFC || "").trim().toUpperCase();
+      const rfc = (raw.RFC || raw.rfc || raw.Rfc || "").trim().toUpperCase();
       if (!rfc) continue;
 
       let razonSocial = (
+        raw.RazonSocial ||
         raw.razons ||
         raw.razon_social ||
         raw.legal_name ||
         raw.nombre ||
-        raw.RazonSocial ||
         ""
       ).trim();
 
@@ -62,31 +62,45 @@ export async function POST(req: NextRequest) {
       }
 
       const incomingCp = String(
-        raw.codpos ||
-        raw.codigo_postal ||
-        raw.postal_code ||
-        raw.cp ||
+        raw.CodigoPostal ??
+        raw.codigoPostal ??
+        raw.codpos ??
+        raw.codigo_postal ??
+        raw.postal_code ??
+        raw.cp ??
         ""
       ).trim();
       const codigoPostal = incomingCp || "06600";
 
-      const regimenFiscal = String(
-        raw.regimen ||
-        raw.tax_regime ||
-        raw.regimen_fiscal ||
-        raw.tax_system ||
-        (rfc.length === 12 ? "601" : "612")
+      const incomingRegimen = String(
+        raw.RegimenId ??
+        raw.regimenId ??
+        raw.regimen ??
+        raw.tax_regime ??
+        raw.regimen_fiscal ??
+        raw.tax_system ??
+        ""
       ).trim();
+      const regimenFiscal = incomingRegimen || (rfc.length === 12 ? "601" : "612");
 
       const usoCfdiDefault = String(
-        raw.cfdi_use ||
-        raw.uso_cfdi ||
-        raw.usoCfdi ||
+        raw.UsoCFDI ??
+        raw.usoCFDI ??
+        raw.cfdi_use ??
+        raw.uso_cfdi ??
+        raw.usoCfdi ??
         "G03"
       ).trim();
 
-      const numRegIdTrib = raw.numregidtrib || raw.tax_id || null;
-      const rawEmail = (raw.email || raw.correo || "").trim() || null;
+      const numRegIdTrib = raw.NumRegIdTrib || raw.numregidtrib || raw.tax_id || null;
+      const rawEmail = (
+        raw.Contacto?.Email ||
+        raw.Contacto?.email ||
+        raw.Email ||
+        raw.email ||
+        raw.correo ||
+        ""
+      ).trim() || null;
 
       // Verificar si ya existe en esta empresa
       const existente = await prisma.cliente.findFirst({

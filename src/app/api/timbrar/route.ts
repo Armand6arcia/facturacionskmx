@@ -3,7 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { getPacClient } from "@/lib/pac/factory";
 import { checkDocumentAlerts } from "@/lib/alerts/checker";
 import { CfdiPayload } from "@/lib/pac/pac-interface";
+import { FacturaComPacClient } from "@/lib/pac/factura-com";
 import { getMexicoDateParts, resolveCfdiEmissionDate } from "@/lib/date/cfdi-date";
+import { getRegimenLabel, validarRegimenFiscalSat } from "@/lib/sat/regimen-validator";
 import {
   isDeliveryFeeItem,
   CLAVE_PROD_ENVIO_DEFAULT,
@@ -220,6 +222,45 @@ export async function POST(req: NextRequest) {
           regimenFiscalReceptor: doc.cliente?.regimenFiscal || doc.regimenReceptor || "616",
           usoCfdi: doc.usoCfdi || doc.cliente?.usoCfdiDefault || "G03",
         };
+
+    // Validación estricta de Régimen Fiscal y Uso CFDI (Catálogo SAT + validación en Factura.com)
+    if (!isExtranjero && !isPublicoGeneral && doc.tipoFactura === "CLIENTE") {
+      const satCheck = validarRegimenFiscalSat({
+        rfc: receptorPayload.rfc,
+        regimenFiscal: receptorPayload.regimenFiscalReceptor,
+        usoCfdi: receptorPayload.usoCfdi,
+      });
+      if (!satCheck.valid) {
+        return NextResponse.json(
+          {
+            error: satCheck.error,
+            errorCode: "INVALID_REGIMEN_FISCAL",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (pac instanceof FacturaComPacClient) {
+        try {
+          const pacCliente = await pac.obtenerClienteDetallePorRfc(receptorPayload.rfc);
+          if (
+            pacCliente?.regimenFiscal &&
+            pacCliente.regimenFiscal !== receptorPayload.regimenFiscalReceptor
+          ) {
+            return NextResponse.json(
+              {
+                error: `El régimen fiscal del cliente en el sistema (${getRegimenLabel(receptorPayload.regimenFiscalReceptor)}) no coincide con el registrado en Factura.com (${getRegimenLabel(pacCliente.regimenFiscal)}). Corrige el régimen fiscal del cliente conforme a su Constancia Fiscal antes de timbrar.`,
+                errorCode: "REGIMEN_MISMATCH_PAC",
+                pacRegimen: pacCliente.regimenFiscal,
+              },
+              { status: 400 }
+            );
+          }
+        } catch (err) {
+          console.warn("[Timbrar] No se pudo verificar régimen previo en Factura.com:", err);
+        }
+      }
+    }
 
     const payload: CfdiPayload = {
       serie: doc.serie || empresa?.serie || "F",

@@ -1,3 +1,5 @@
+import { validarRegimenFiscalSat } from "@/lib/sat/regimen-validator";
+
 export type AlertSeverity = "RED" | "YELLOW";
 
 export interface DocumentAlert {
@@ -98,6 +100,22 @@ export function checkDocumentAlerts(input: CheckAlertsInput): DocumentAlert[] {
           bloqueaTimbrado: true,
           accionSugerida: "Completa los campos fiscales del receptor.",
         });
+      } else {
+        const regimenCheck = validarRegimenFiscalSat({
+          rfc: c.rfc,
+          regimenFiscal: c.regimenFiscal,
+          usoCfdi: c.usoCfdi,
+        });
+        if (!regimenCheck.valid) {
+          alerts.push({
+            id: "CLIENT_REGIMEN_INVALID",
+            severity: "RED",
+            titulo: "Régimen fiscal o Uso CFDI inválido ante el SAT",
+            mensaje: regimenCheck.error || "El régimen fiscal no corresponde con el RFC o Uso de CFDI.",
+            bloqueaTimbrado: true,
+            accionSugerida: "Edita los datos fiscales del cliente o sube su Constancia Fiscal (PDF).",
+          });
+        }
       }
     }
   }

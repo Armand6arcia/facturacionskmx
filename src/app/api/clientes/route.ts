@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ensureTablesExist } from "@/lib/db-init";
 import { FacturaComPacClient, normalizarNombreCfdi40 } from "@/lib/pac/factura-com";
+import { validarRegimenFiscalSat } from "@/lib/sat/regimen-validator";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,15 @@ export async function POST(req: NextRequest) {
     const cleanRazonSocial = normalizarNombreCfdi40(razonSocial, cleanRfc);
     const cleanUso = (usoCfdiDefault && usoCfdiDefault.trim().toUpperCase()) || "G03";
     const cleanEmail = email && typeof email === "string" ? email.trim() : null;
+
+    const regimenCheck = validarRegimenFiscalSat({
+      rfc: cleanRfc,
+      regimenFiscal: regimenFiscal.trim(),
+      usoCfdi: cleanUso,
+    });
+    if (!regimenCheck.valid) {
+      return NextResponse.json({ error: regimenCheck.error }, { status: 400 });
+    }
 
     // Buscar si ya existe para esta empresa o en general
     const clienteExistente = await prisma.cliente.findFirst({
@@ -204,6 +214,15 @@ export async function PUT(req: NextRequest) {
       email !== undefined
         ? (email && typeof email === "string" && email.trim().length > 0 ? email.trim() : null)
         : clienteExistente.email;
+
+    const regimenCheck = validarRegimenFiscalSat({
+      rfc: cleanRfc,
+      regimenFiscal: cleanRegimen,
+      usoCfdi: cleanUsoCfdi,
+    });
+    if (!regimenCheck.valid) {
+      return NextResponse.json({ error: regimenCheck.error }, { status: 400 });
+    }
 
     // Si cambió el RFC, validar que no colisione con otro cliente existente de la misma empresa
     if (cleanRfc !== clienteExistente.rfc) {
