@@ -12,6 +12,7 @@ import {
   LogOut,
   User as UserIcon,
   Shield,
+  Store,
 } from "lucide-react";
 import { CompanySelector } from "./company-selector";
 
@@ -59,6 +60,7 @@ export function Navigation() {
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/global", label: "Factura Global", icon: Store },
     { href: "/historial", label: "Historial CFDI", icon: History },
     ...(currentUser?.rol === "ADMIN"
       ? [{ href: "/usuarios", label: "Usuarios", icon: Users }]

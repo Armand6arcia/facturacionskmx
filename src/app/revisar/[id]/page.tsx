@@ -1196,9 +1196,18 @@ export default function ReviewPage() {
                         onChange={(e) => setMesGlobal(e.target.value)}
                         className="w-full px-2.5 py-1.5 border rounded-lg text-xs bg-white"
                       >
+                        <option value="01">01 - Enero</option>
+                        <option value="02">02 - Febrero</option>
+                        <option value="03">03 - Marzo</option>
+                        <option value="04">04 - Abril</option>
+                        <option value="05">05 - Mayo</option>
+                        <option value="06">06 - Junio</option>
+                        <option value="07">07 - Julio</option>
+                        <option value="08">08 - Agosto</option>
+                        <option value="09">09 - Septiembre</option>
+                        <option value="10">10 - Octubre</option>
                         <option value="11">11 - Noviembre</option>
                         <option value="12">12 - Diciembre</option>
-                        <option value="10">10 - Octubre</option>
                       </select>
                     </div>
 

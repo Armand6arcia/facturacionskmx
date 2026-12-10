@@ -292,7 +292,7 @@ export async function POST(req: NextRequest) {
           noIdentificacion: i.sku || (isEnvio ? "DELIVERYFEE" : ""),
           cantidad: i.cantidad,
           claveUnidad: isEnvio ? CLAVE_UNIDAD_ENVIO_DEFAULT : (i.claveUnidad || CLAVE_UNIDAD_PRODUCTO_DEFAULT),
-          unidad: isEnvio ? UNIDAD_ENVIO_DEFAULT : UNIDAD_PRODUCTO_DEFAULT,
+          unidad: isEnvio ? UNIDAD_ENVIO_DEFAULT : (i.claveUnidad === "ACT" ? "Actividad" : UNIDAD_PRODUCTO_DEFAULT),
           descripcion: isEnvio ? DESCRIPCION_ENVIO_DEFAULT : i.descripcion,
           valorUnitario: i.precioUnitario,
           importe: i.base,

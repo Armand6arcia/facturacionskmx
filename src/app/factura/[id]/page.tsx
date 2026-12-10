@@ -459,6 +459,8 @@ export default function FacturaPage() {
                       <div className="w-[12%] text-slate-700">
                         {it.claveUnidad === "E48" || it.claveProdServ === "78101800"
                           ? "E48/Servicio"
+                          : it.claveUnidad === "ACT"
+                          ? "ACT/Actividad"
                           : `${it.claveUnidad || "H87"}/Pieza`}
                       </div>
                       <div className="w-[14%] font-mono text-slate-700">

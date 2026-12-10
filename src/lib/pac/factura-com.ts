@@ -625,13 +625,17 @@ export class FacturaComPacClient implements PacClient {
       const conceptosFactura = payload.conceptos.map((c) => {
         const valorUnitario = Number(c.valorUnitario.toFixed(2));
         const base = Number((c.cantidad * valorUnitario).toFixed(2));
-        const iva = Number((base * 0.16).toFixed(2));
+        const iva =
+          c.iva !== undefined && c.iva !== null
+            ? Number(c.iva.toFixed(2))
+            : Number((base * 0.16).toFixed(2));
+        const isGlobalTicket = c.claveProdServ === "01010101" || c.claveUnidad === "ACT";
         const sat = getSatMappingForConcepto(c.noIdentificacion, c.descripcion, c.claveProdServ, c.claveUnidad);
-        const isEnvio = sat.isEnvio || c.claveUnidad === "E48" || c.claveProdServ === "78101800";
+        const isEnvio = !isGlobalTicket && (sat.isEnvio || c.claveUnidad === "E48" || c.claveProdServ === "78101800");
 
         const claveProdServ = isEnvio ? CLAVE_PROD_ENVIO_DEFAULT : (c.claveProdServ || sat.claveProdServ);
         const claveUnidad = isEnvio ? CLAVE_UNIDAD_ENVIO_DEFAULT : (c.claveUnidad || sat.claveUnidad);
-        const unidad = isEnvio ? UNIDAD_ENVIO_DEFAULT : (c.unidad || sat.unidad || "Pieza");
+        const unidad = isEnvio ? UNIDAD_ENVIO_DEFAULT : (c.unidad || (claveUnidad === "ACT" ? "Actividad" : sat.unidad) || "Pieza");
         const descripcion = isEnvio ? DESCRIPCION_ENVIO_DEFAULT : c.descripcion;
 
         const concepto: any = {
