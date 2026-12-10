@@ -178,9 +178,23 @@ export default function FacturaPage() {
   const timbre = documento.timbre;
   const isCancelado = documento.estado === "CANCELADO" || timbre?.estado === "CANCELADO";
 
+  // Extraer datos reales del emisor desde XML (si existe) o desde documento.empresa
+  const xmlStr: string = timbre?.xmlContent || "";
+  const xmlEmisorMatch = xmlStr.match(/<[\w]*:?Emisor\b[^>]*>/i)?.[0] || "";
+  const xmlEmisorRfc = xmlEmisorMatch.match(/\bRfc="([^"]*)"/i)?.[1];
+  const xmlEmisorNombre = xmlEmisorMatch.match(/\bNombre="([^"]*)"/i)?.[1];
+  const xmlEmisorRegimen = xmlEmisorMatch.match(/\bRegimenFiscal="([^"]*)"/i)?.[1];
+  const xmlLugarExp = xmlStr.match(/<[\w]*:?Comprobante\b[^>]*\bLugarExpedicion="([^"]*)"/i)?.[1];
+
+  const emisorRfc = (documento.empresa?.rfc || xmlEmisorRfc || "SMX250408I48").trim().toUpperCase();
+  const emisorNombre = (documento.empresa?.razonSocial || documento.empresa?.nombreCorto || xmlEmisorNombre || "STYLEKOREAN MX").trim();
+  const emisorCp = (documento.empresa?.codigoPostal || xmlLugarExp || "54090").trim();
+  const emisorRegimenCode = (documento.empresa?.regimenFiscal || xmlEmisorRegimen || "601").trim();
+  const isStyleKoreanEmisor = emisorRfc === "SMX250408I48";
+
   const formaPagoLabel = FORMAS_PAGO[documento.formaPago] || documento.formaPago;
   const metodoPagoLabel = METODOS_PAGO[documento.metodoPago] || documento.metodoPago;
-  const regimenEmisorLabel = REGIMENES_FISCALES["601"] || "601 - General de Ley Personas Morales";
+  const regimenEmisorLabel = REGIMENES_FISCALES[emisorRegimenCode] || `${emisorRegimenCode} - Régimen Fiscal`;
   const receptorRegimen = documento.regimenReceptor || documento.cliente?.regimenFiscal || "601";
   const regimenReceptorLabel = REGIMENES_FISCALES[receptorRegimen] || `${receptorRegimen} - Régimen Fiscal`;
   const usoCfdiVal = documento.usoCfdi || documento.cliente?.usoCfdiDefault || "G01";
@@ -297,12 +311,23 @@ export default function FacturaPage() {
         <div className="flex flex-col sm:flex-row justify-between items-start gap-6 pb-6">
           {/* Logo Emisor */}
           <div className="pt-1">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo-stylekorean.png"
-              alt="StyleKorean MX"
-              className="h-12 sm:h-14 w-auto object-contain"
-            />
+            {isStyleKoreanEmisor ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src="/logo-stylekorean.png"
+                alt={emisorNombre}
+                className="h-12 sm:h-14 w-auto object-contain"
+              />
+            ) : (
+              <div className="space-y-1">
+                <div className="text-xl sm:text-2xl font-black text-[#183661] tracking-tight uppercase">
+                  {documento.empresa?.nombreCorto || emisorNombre}
+                </div>
+                <div className="text-[11px] font-mono font-semibold text-slate-500">
+                  RFC: {emisorRfc}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Caja Factura y Metadatos */}
@@ -367,15 +392,17 @@ export default function FacturaPage() {
           </div>
           <div className="pt-2 px-2 text-[11px] space-y-0.5 text-slate-800">
             <p className="font-extrabold text-xs text-[#183661] uppercase tracking-wide">
-              STYLEKOREAN MX
+              {emisorNombre}
             </p>
             <p>
               <span className="font-bold text-[#183661]">RFC: </span>
-              <span className="font-mono font-semibold">SMX250408I48</span>
+              <span className="font-mono font-semibold">{emisorRfc}</span>
             </p>
             <p>
               <span className="font-bold text-[#183661]">DOMICILIO FISCAL: </span>
-              AV. JESUS REYES HEROLES 293 Col. UNID.MARAVILLAS CEYLAN, C.P. 54090, TLALNEPANTLA DE BAZ, TLALNEPANTLA DE BAZ, México
+              {isStyleKoreanEmisor
+                ? "AV. JESUS REYES HEROLES 293 Col. UNID.MARAVILLAS CEYLAN, C.P. 54090, TLALNEPANTLA DE BAZ, TLALNEPANTLA DE BAZ, México"
+                : `C.P. ${emisorCp}, México`}
             </p>
             <p>
               <span className="font-bold text-[#183661]">RÉGIMEN FISCAL: </span>

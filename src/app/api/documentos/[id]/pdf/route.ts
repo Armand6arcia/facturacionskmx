@@ -9,7 +9,7 @@ export async function GET(
   try {
     const doc = await prisma.documento.findUnique({
       where: { id: params.id },
-      include: { timbre: true },
+      include: { timbre: true, empresa: true },
     });
 
     if (!doc || !doc.timbre) {
@@ -19,13 +19,14 @@ export async function GET(
       );
     }
 
-    const hasFacturaKeys = Boolean(
-      process.env.FACTURA_COM_API_KEY || process.env.FACTURACOM_API_KEY
-    );
+    const apiKey = doc.empresa?.apiKey || process.env.FACTURA_COM_API_KEY || process.env.FACTURACOM_API_KEY;
+    const secretKey = doc.empresa?.secretKey || process.env.FACTURA_COM_SECRET_KEY || process.env.FACTURACOM_SECRET_KEY;
+    const environment = doc.empresa?.ambiente || process.env.FACTURA_COM_ENVIRONMENT;
+    const hasFacturaKeys = Boolean(apiKey && secretKey);
 
     if (hasFacturaKeys && doc.timbre.uuid) {
       try {
-        const client = new FacturaComPacClient();
+        const client = new FacturaComPacClient({ apiKey, secretKey, environment });
         const pdfData = await client.obtenerPdf(doc.timbre.uuid);
 
         if (pdfData.startsWith("http")) {
@@ -47,8 +48,14 @@ export async function GET(
       }
     }
 
-    // Si es demo o no se pudo descargar directo de la API externa, redirigir a la vista web imprimible
-    return NextResponse.redirect(new URL(`/factura/${doc.id}`, req.url));
+    // Si es demo o no se pudo descargar directo de la API externa, redirigir a la vista web pública
+    const forwardedHost = req.headers.get("x-forwarded-host") || req.headers.get("host");
+    const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
+    const publicTarget = forwardedHost
+      ? `${forwardedProto}://${forwardedHost}/factura/${doc.id}`
+      : new URL(`/factura/${doc.id}`, req.url).toString();
+
+    return NextResponse.redirect(publicTarget);
   } catch (error: any) {
     console.error("Error al obtener PDF:", error);
     return NextResponse.json(

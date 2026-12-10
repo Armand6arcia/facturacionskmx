@@ -13,14 +13,27 @@ export async function POST(req: NextRequest) {
 
     const timbre = await prisma.timbreFiscal.findUnique({
       where: { uuid },
-      include: { documento: true },
+      include: {
+        documento: {
+          include: { empresa: true },
+        },
+      },
     });
 
     if (!timbre) {
       return NextResponse.json({ error: "Timbre no encontrado." }, { status: 404 });
     }
 
-    const pac = getPacClient();
+    const emp = timbre.documento?.empresa;
+    const pac = getPacClient(
+      emp
+        ? {
+            apiKey: emp.apiKey,
+            secretKey: emp.secretKey,
+            environment: emp.ambiente,
+          }
+        : undefined
+    );
     const result = await pac.cancelar(uuid, motivo, folioSustitucion);
 
     if (result.success) {
