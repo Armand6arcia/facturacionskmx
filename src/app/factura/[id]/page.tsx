@@ -23,6 +23,7 @@ const FORMAS_PAGO: Record<string, string> = {
   "03": "03 - Transferencia electrónica de fondos",
   "04": "04 - Tarjeta de crédito",
   "28": "28 - Tarjeta de débito",
+  "31": "31 - Intermediario pagos",
   "99": "99 - Por definir",
 };
 

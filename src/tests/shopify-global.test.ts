@@ -76,7 +76,7 @@ describe("FacturaComPacClient para Factura Global Shopify (01010101 / ACT)", () 
       docNumber: "GLOBAL-202611-123456",
       numOrder: "GLOBAL-202611-123456",
       fecha: "2026-12-10T11:30:00",
-      formaPago: "04",
+      formaPago: "31",
       metodoPago: "PUE",
       moneda: "MXN",
       tipoDeComprobante: "I",
@@ -122,6 +122,7 @@ describe("FacturaComPacClient para Factura Global Shopify (01010101 / ACT)", () 
     const res = await client.timbrar(payload);
 
     expect(res.success).toBe(true);
+    expect(capturedBody.FormaPago).toBe("31");
     expect(capturedBody.InformacionGlobal).toEqual({
       Periodicidad: "04",
       Meses: "11",

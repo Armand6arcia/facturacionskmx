@@ -1394,6 +1394,7 @@ export default function ReviewPage() {
                     <option value="01">01 - Efectivo</option>
                     <option value="04">04 - Tarjeta de crédito</option>
                     <option value="28">28 - Tarjeta de débito</option>
+                    <option value="31">31 - Intermediario pagos</option>
                     <option value="99">99 - Por definir</option>
                   </select>
                 </div>
