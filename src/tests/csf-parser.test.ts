@@ -96,6 +96,61 @@ describe("CSF Parser (Constancia de Situación Fiscal)", () => {
       expect(result.razonSocial).toBe("MARIA LOPEZ HERNANDEZ");
       expect(result.codigoPostal).toBe("44100");
       expect(result.regimenFiscal).toBe("626");
+      expect(result.regimenDetectado).toBe(true);
+    });
+
+    it("ignora regímenes históricos con Fecha Fin y selecciona el régimen vigente", () => {
+      const mockCsfConHistorial = `
+        CONSTANCIA DE SITUACIÓN FISCAL
+        RFC: GOME920510ABC
+        Nombre (s): LUIS
+        Primer Apellido: GOMEZ
+        Segundo Apellido: PEREZ
+        Código Postal: 54090
+
+        Actividades Económicas:
+        Orden Actividad Económica Porcentaje Fecha Inicio Fecha Fin
+        1 Otros servicios relacionados con el arrendamiento de inmuebles 100 01/01/2022
+
+        Regímenes:
+        Régimen Fecha Inicio Fecha Fin
+        Régimen de Sueldos y Salarios e Ingresos Asimilados a Salarios 01/01/2015 31/12/2021
+        Régimen de Incorporación Fiscal 01/01/2018 31/12/2021
+        Régimen Simplificado de
+        Confianza 01/01/2022
+
+        Obligaciones:
+        Descripción de la Obligación
+      `;
+
+      const result = parseCsfText(mockCsfConHistorial);
+      expect(result.regimenDetectado).toBe(true);
+      expect(result.regimenFiscal).toBe("626");
+    });
+
+    it("prioriza régimen empresarial/RESICO cuando el contribuyente también tiene Sueldos y Salarios vigente", () => {
+      const mockCsfMultiRegimen = `
+        CONSTANCIA DE SITUACIÓN FISCAL
+        RFC: PEGA880312XYZ
+        Nombre (s): SOFIA
+        Primer Apellido: PEREZ
+        Segundo Apellido: GARZA
+        Código Postal: 06700
+
+        Regímenes:
+        Régimen Fecha Inicio Fecha Fin
+        Régimen de Sueldos y Salarios e Ingresos Asimilados a Salarios 01/03/2016
+        Régimen de las Personas Físicas con Actividades Empresariales y Profesionales 15/06/2020
+
+        Obligaciones:
+      `;
+
+      const result = parseCsfText(mockCsfMultiRegimen);
+      expect(result.regimenDetectado).toBe(true);
+      expect(result.regimenFiscal).toBe("612");
+      expect(result.usoCfdiSugerido).toBe("G03");
+      expect(result.regimenesVigentes?.map((r) => r.code)).toContain("605");
+      expect(result.regimenesVigentes?.map((r) => r.code)).toContain("612");
     });
   });
 });

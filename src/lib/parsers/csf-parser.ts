@@ -74,32 +74,42 @@ export interface CsfParsedData {
   codigoPostal: string;
   regimenFiscal: string;
   regimenFiscalDesc?: string;
+  regimenesVigentes?: { code: string; desc: string }[];
+  regimenDetectado: boolean;
   usoCfdiSugerido: string;
   tipoPersona: "MORAL" | "FISICA";
   curp?: string;
   rawText?: string;
 }
 
-// Catálogo de regímenes SAT principales
-const REGIMENES_SAT: { code: string; desc: string; regex: RegExp }[] = [
-  { code: "601", desc: "General de Ley Personas Morales", regex: /general\s+de\s+ley\s+personas\s+morales/i },
-  { code: "603", desc: "Personas Morales con Fines no Lucrativos", regex: /fines\s+no\s+lucrativos/i },
-  { code: "605", desc: "Sueldos y Salarios e Ingresos Asimilados a Salarios", regex: /sueldos\s+y\s+salarios/i },
-  { code: "606", desc: "Arrendamiento", regex: /arrendamiento/i },
-  { code: "608", desc: "Demás ingresos", regex: /dem[aá]s\s+ingresos/i },
-  { code: "610", desc: "Residentes en el Extranjero sin Establecimiento Permanente en México", regex: /residentes\s+en\s+el\s+extranjero/i },
-  { code: "611", desc: "Ingresos por Dividendos (socios y accionistas)", regex: /dividendos/i },
-  { code: "612", desc: "Personas Físicas con Actividades Empresariales y Profesionales", regex: /actividades\s+empresariales\s+y\s+profesionales/i },
-  { code: "614", desc: "Ingresos por intereses", regex: /intereses/i },
-  { code: "615", desc: "Régimen de los ingresos por obtención de premios", regex: /obtenci[oó]n\s+de\s+premios/i },
-  { code: "616", desc: "Sin obligaciones fiscales", regex: /sin\s+obligaciones\s+fiscales/i },
-  { code: "620", desc: "Sociedades Cooperativas de Producción que optan por diferir sus ingresos", regex: /sociedades\s+cooperativas/i },
-  { code: "621", desc: "Incorporación Fiscal", regex: /incorporaci[oó]n\s+fiscal/i },
-  { code: "622", desc: "Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras", regex: /agr[ií]colas|ganaderas|pesqueras/i },
-  { code: "623", desc: "Opcional para Grupos de Sociedades", regex: /grupos\s+de\s+sociedades/i },
-  { code: "624", desc: "Coordinados", regex: /coordinados/i },
-  { code: "625", desc: "Régimen de las Actividades Empresariales con ingresos a través de Plataformas Tecnológicas", regex: /plataformas\s+tecnol[oó]gicas/i },
-  { code: "626", desc: "Régimen Simplificado de Confianza", regex: /simplificado\s+de\s+confianza/i },
+// Catálogo de regímenes SAT principales (ordenados de más específico a más general)
+const REGIMENES_SAT: {
+  code: string;
+  desc: string;
+  fisica: boolean;
+  moral: boolean;
+  priority: number;
+  regex: RegExp;
+}[] = [
+  { code: "601", desc: "General de Ley Personas Morales", fisica: false, moral: true, priority: 10, regex: /general\s+de\s+ley\s+(?:de\s+)?personas\s+morales/i },
+  { code: "603", desc: "Personas Morales con Fines no Lucrativos", fisica: false, moral: true, priority: 8, regex: /fines\s+no\s+lucrativos/i },
+  { code: "620", desc: "Sociedades Cooperativas de Producción que optan por diferir sus ingresos", fisica: false, moral: true, priority: 8, regex: /sociedades\s+cooperativas/i },
+  { code: "623", desc: "Opcional para Grupos de Sociedades", fisica: false, moral: true, priority: 8, regex: /grupos\s+de\s+sociedades/i },
+  { code: "624", desc: "Coordinados", fisica: false, moral: true, priority: 8, regex: /\bcoordinados\b/i },
+  { code: "626", desc: "Régimen Simplificado de Confianza", fisica: true, moral: true, priority: 10, regex: /simplificado\s+de\s+confianza/i },
+  { code: "625", desc: "Régimen de las Actividades Empresariales con ingresos a través de Plataformas Tecnológicas", fisica: true, moral: false, priority: 10, regex: /plataformas\s+tecnol[oó]gicas/i },
+  { code: "612", desc: "Personas Físicas con Actividades Empresariales y Profesionales", fisica: true, moral: false, priority: 10, regex: /actividades\s+empresariales\s+y\s+profesionales/i },
+  { code: "621", desc: "Incorporación Fiscal", fisica: true, moral: false, priority: 9, regex: /incorporaci[oó]n\s+fiscal/i },
+  { code: "606", desc: "Arrendamiento", fisica: true, moral: false, priority: 8, regex: /\barrendamiento\b/i },
+  { code: "622", desc: "Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras", fisica: true, moral: true, priority: 8, regex: /agr[ií]colas|ganaderas|silv[ií]colas|pesqueras/i },
+  { code: "610", desc: "Residentes en el Extranjero sin Establecimiento Permanente en México", fisica: true, moral: true, priority: 7, regex: /residentes\s+en\s+el\s+extranjero/i },
+  { code: "607", desc: "Régimen de Enajenación o Adquisición de Bienes", fisica: true, moral: false, priority: 6, regex: /enajenaci[oó]n\s+o\s+adquisici[oó]n\s+de\s+bienes/i },
+  { code: "608", desc: "Demás ingresos", fisica: true, moral: false, priority: 4, regex: /dem[aá]s\s+ingresos/i },
+  { code: "605", desc: "Sueldos y Salarios e Ingresos Asimilados a Salarios", fisica: true, moral: false, priority: 3, regex: /sueldos\s+y\s+salarios/i },
+  { code: "611", desc: "Ingresos por Dividendos (socios y accionistas)", fisica: true, moral: false, priority: 2, regex: /ingresos\s+por\s+dividendos/i },
+  { code: "614", desc: "Ingresos por intereses", fisica: true, moral: false, priority: 2, regex: /ingresos\s+por\s+intereses/i },
+  { code: "615", desc: "Régimen de los ingresos por obtención de premios", fisica: true, moral: false, priority: 2, regex: /obtenci[oó]n\s+de\s+premios/i },
+  { code: "616", desc: "Sin obligaciones fiscales", fisica: true, moral: false, priority: 1, regex: /sin\s+obligaciones\s+fiscales/i },
 ];
 
 /**
@@ -265,25 +275,98 @@ export function parseCsfText(text: string): CsfParsedData {
     }
   }
 
-  // 4. Extraer Régimen Fiscal
-  let regimenFiscal = tipoPersona === "MORAL" ? "601" : "612"; // Default
-  let regimenFiscalDesc = "";
+  // 4. Extraer Régimen Fiscal de la sección oficial "Regímenes:" del SAT
+  const regimenesCompatibles = REGIMENES_SAT.filter((r) =>
+    tipoPersona === "MORAL" ? r.moral : r.fisica
+  );
 
-  // Primero buscar si viene explícito con 3 dígitos (ej. "601 - General" o "Régimen: 626")
-  const numericRegimenMatch = text.match(/R[eé]gimen(?:\s*Fiscal)?:\s*(6\d{2})\b/i);
+  // Extraer el bloque exclusivo de Regímenes para evitar falsos positivos en Actividades Económicas
+  const regimenesSectionMatch = text.match(
+    /Reg[ií]menes\s*:?\s*([\s\S]*?)(?=(?:Obligaciones\s*:|Sus\s+datos\s+personales|Cadena\s+Original|Sello\s+Digital|$))/i
+  );
+  const regimenesBlock = regimenesSectionMatch ? regimenesSectionMatch[1] : "";
+
+  const detectarEnSegmento = (segmento: string) =>
+    regimenesCompatibles.find((r) => r.regex.test(segmento));
+
+  const regimenesVigentesMap = new Map<string, { code: string; desc: string; priority: number }>();
+  const regimenesHistoricosMap = new Map<string, { code: string; desc: string; priority: number }>();
+
+  // Primero buscar si viene explícito con clave SAT de 3 dígitos (ej. "Régimen Fiscal: 626")
+  const numericRegimenMatch = text.match(/R[eé]gimen(?:\s*Fiscal)?\s*:\s*(6\d{2})\b/i);
   if (numericRegimenMatch && numericRegimenMatch[1]) {
-    regimenFiscal = numericRegimenMatch[1];
-    const found = REGIMENES_SAT.find((r) => r.code === regimenFiscal);
-    if (found) regimenFiscalDesc = found.desc;
-  } else {
-    // Buscar por texto en la sección de Regímenes
-    for (const r of REGIMENES_SAT) {
-      if (r.regex.test(text)) {
-        regimenFiscal = r.code;
-        regimenFiscalDesc = r.desc;
-        break;
+    const found = regimenesCompatibles.find((r) => r.code === numericRegimenMatch[1]);
+    if (found) {
+      regimenesVigentesMap.set(found.code, {
+        code: found.code,
+        desc: found.desc,
+        priority: found.priority,
+      });
+    }
+  }
+
+  if (regimenesBlock && regimenesVigentesMap.size === 0) {
+    // Limpiar encabezados de la tabla "Régimen Fecha Inicio Fecha Fin"
+    const blockClean = regimenesBlock
+      .replace(/R[eé]gimen\s+Fecha\s+Inicio\s+Fecha\s+Fin/gi, "\n")
+      .replace(/R[eé]gimen\s*Fecha\s*Inicio\s*Fecha\s*Fin/gi, "\n");
+
+    // Dividir por bloques terminados en una o dos fechas (dd/mm/yyyy)
+    // En la CSF oficial del SAT:
+    // - Vigente:  "Nombre del Régimen  01/01/2022"
+    // - Histórico: "Nombre del Régimen  01/01/2018  31/12/2021"
+    const rowRegex = /([\s\S]*?)(\d{2}\/\d{2}\/\d{4})(?:[ \t]*(\d{2}\/\d{2}\/\d{4}))?/g;
+    let match: RegExpExecArray | null;
+    let matchedRows = 0;
+
+    while ((match = rowRegex.exec(blockClean)) !== null) {
+      const textoFila = match[1].replace(/\s+/g, " ").trim();
+      const fechaFin = match[3];
+      const reg = detectarEnSegmento(textoFila);
+      if (reg) {
+        matchedRows++;
+        const item = { code: reg.code, desc: reg.desc, priority: reg.priority };
+        if (fechaFin) {
+          regimenesHistoricosMap.set(reg.code, item);
+        } else {
+          regimenesVigentesMap.set(reg.code, item);
+        }
       }
     }
+
+    // Si el bloque de Regímenes no traía fechas (ej. formato simplificado), buscar directamente dentro del bloque
+    if (matchedRows === 0) {
+      for (const r of regimenesCompatibles) {
+        if (r.regex.test(blockClean)) {
+          regimenesVigentesMap.set(r.code, { code: r.code, desc: r.desc, priority: r.priority });
+        }
+      }
+    }
+  }
+
+  // Fallback si no existía el bloque "Regímenes:" en el PDF
+  if (regimenesVigentesMap.size === 0 && regimenesHistoricosMap.size === 0 && !regimenesBlock) {
+    for (const r of regimenesCompatibles) {
+      if (r.regex.test(text)) {
+        regimenesVigentesMap.set(r.code, { code: r.code, desc: r.desc, priority: r.priority });
+      }
+    }
+  }
+
+  const candidatos =
+    regimenesVigentesMap.size > 0
+      ? Array.from(regimenesVigentesMap.values())
+      : Array.from(regimenesHistoricosMap.values());
+
+  candidatos.sort((a, b) => b.priority - a.priority);
+
+  const regimenDetectado = candidatos.length > 0;
+  let regimenFiscal = tipoPersona === "MORAL" ? "601" : "612"; // Default de respaldo
+  let regimenFiscalDesc = "";
+
+  if (regimenDetectado) {
+    regimenFiscal = candidatos[0].code;
+    regimenFiscalDesc = candidatos[0].desc;
   }
 
   // 5. Sugerir Uso de CFDI
@@ -309,6 +392,8 @@ export function parseCsfText(text: string): CsfParsedData {
     codigoPostal: codigoPostal || "00000",
     regimenFiscal,
     regimenFiscalDesc,
+    regimenesVigentes: candidatos.map(({ code, desc }) => ({ code, desc })),
+    regimenDetectado,
     usoCfdiSugerido,
     tipoPersona,
     curp,

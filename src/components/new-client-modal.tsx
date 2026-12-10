@@ -44,6 +44,7 @@ export function NewClientModal({
   const [loading, setLoading] = useState(false);
   const [parsingPdf, setParsingPdf] = useState(false);
   const [pdfSuccess, setPdfSuccess] = useState<string | null>(null);
+  const [csfRegimenes, setCsfRegimenes] = useState<{ code: string; desc: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -56,6 +57,7 @@ export function NewClientModal({
       setUsoCfdi(clientToEdit.usoCfdiDefault || "G03");
       setEmail(clientToEdit.email || "");
       setPdfSuccess(null);
+      setCsfRegimenes([]);
       setError(null);
     } else {
       setRfc("");
@@ -65,6 +67,7 @@ export function NewClientModal({
       setUsoCfdi("G03");
       setEmail("");
       setPdfSuccess(null);
+      setCsfRegimenes([]);
       setError(null);
     }
   }, [isOpen, clientToEdit]);
@@ -104,9 +107,20 @@ export function NewClientModal({
         if (data.codigoPostal) setCodigoPostal(data.codigoPostal);
         if (data.regimenFiscal) setRegimenFiscal(data.regimenFiscal);
         if (data.usoCfdiSugerido) setUsoCfdi(data.usoCfdiSugerido);
+        setCsfRegimenes(Array.isArray(data.regimenesVigentes) ? data.regimenesVigentes : []);
+
+        if (data.regimenDetectado === false) {
+          setError(
+            "Se extrajo RFC, Razón Social y C.P., pero no se pudo identificar el Régimen Fiscal en el PDF. Selecciónalo manualmente antes de guardar."
+          );
+        }
 
         setPdfSuccess(
-          `Constancia procesada: ${data.rfc} (${data.tipoPersona === "MORAL" ? "Persona Moral" : "Persona Física"}). Revisa y confirma los datos.`
+          `Constancia procesada: ${data.rfc} (${data.tipoPersona === "MORAL" ? "Persona Moral" : "Persona Física"}). ${
+            data.regimenDetectado
+              ? `Régimen detectado: ${data.regimenFiscal}${data.regimenFiscalDesc ? ` - ${data.regimenFiscalDesc}` : ""}.`
+              : "Verifica el régimen fiscal."
+          }`
         );
       }
     } catch (err: any) {
@@ -382,6 +396,30 @@ export function NewClientModal({
                     </option>
                   )}
                 </select>
+                {csfRegimenes.length > 1 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    <span className="text-[10px] text-slate-500 w-full">Regímenes vigentes en la constancia:</span>
+                    {csfRegimenes.map((cr) => (
+                      <button
+                        key={cr.code}
+                        type="button"
+                        onClick={() => {
+                          setRegimenFiscal(cr.code);
+                          if (!isUsoCfdiCompatibleConRegimen(usoCfdi, cr.code)) {
+                            setUsoCfdi(cr.code === "616" || cr.code === "605" ? "S01" : "G03");
+                          }
+                        }}
+                        className={`text-[10px] px-2 py-0.5 rounded border font-semibold transition ${
+                          regimenFiscal === cr.code
+                            ? "bg-blue-600 text-white border-blue-600"
+                            : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
+                        }`}
+                      >
+                        {cr.code}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
