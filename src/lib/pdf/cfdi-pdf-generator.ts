@@ -277,7 +277,7 @@ export async function generateCfdiPdfFromXml(xmlContent: string): Promise<Buffer
   stampY -= 4;
   drawText(page1, "CADENA ORIGINAL DEL COMPLEMENTO DE CERTIFICACIÓN DIGITAL DEL SAT:", stampX, stampY, 6.5, fontBold, NAVY);
   stampY -= 8;
-  for (const line of wrapText(cfdi.timbre.cadenaOriginal, 92).slice(0, 3)) {
+  for (const line of wrapText(cfdi.timbre.cadenaOriginal, 92).slice(0, 6)) {
     drawText(page1, line, stampX, stampY, 5.8, fontRegular, SLATE);
     stampY -= 7;
   }

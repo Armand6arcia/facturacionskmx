@@ -395,6 +395,30 @@ export class FacturaComPacClient implements PacClient {
     // 1. Buscar únicamente por RFC específico en Factura.com
     const existingUid = await this.buscarClientePorRfc(rfc);
     if (existingUid) {
+      // Asegurar que XAXX010101000 tenga exactamente "PUBLICO EN GENERAL" en Factura.com (evita "Venta al público")
+      if (esPublicoGeneral) {
+        try {
+          const detalle = await this.obtenerClienteDetallePorRfc(rfc);
+          if (
+            detalle?.razons &&
+            detalle.razons.trim().toUpperCase() !== "PUBLICO EN GENERAL"
+          ) {
+            await this.request(
+              "POST",
+              `/v1/clients/${encodeURIComponent(existingUid)}/update`,
+              {
+                rfc,
+                razons: "PUBLICO EN GENERAL",
+                regimen: "616",
+                usocfdi: "S01",
+                codpos,
+              }
+            );
+          }
+        } catch (err) {
+          console.warn("[FacturaCom] No se pudo actualizar PUBLICO EN GENERAL:", err);
+        }
+      }
       return existingUid;
     }
 
