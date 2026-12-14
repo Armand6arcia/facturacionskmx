@@ -92,15 +92,17 @@ export async function POST(req: NextRequest) {
     const docNumber = `GLOBAL-${anioFinal}${mesFinal}-${Date.now().toString().slice(-6)}`;
     const fileHash = `shopify-global-${anioFinal}-${mesFinal}-${Date.now()}`;
 
-    // 4. Crear documento en base de datos
+    const isMassive = conceptosNormalizados.length > 400 || Boolean(body.asyncMode);
+
+    // 4. Crear documento en base de datos (sin nested create de items para soportar miles de partidas)
     const doc = await prisma.documento.create({
       data: {
         empresaId: empresa?.id || null,
         docNumber,
         fileHash,
-        formatoOrigen: "SHOPIFY_GLOBAL",
+        formatoOrigen: body.canal === "tiktok" ? "TIKTOK_GLOBAL" : "SHOPIFY_GLOBAL",
         tipoFactura: "GLOBAL_NACIONAL",
-        estado: "BORRADOR",
+        estado: isMassive ? "TIMBRANDO" : "BORRADOR",
         fechaEmision: resolvedFecha.dateObj,
         serie,
         rfcReceptor: "XAXX010101000",
@@ -114,7 +116,7 @@ export async function POST(req: NextRequest) {
           periodicidad: periodicidadFinal,
           meses: mesFinal,
           año: anioFinal,
-          origen: "SHOPIFY_MENUDEO",
+          origen: body.canal === "tiktok" ? "TIKTOK_MENUDEO" : "SHOPIFY_MENUDEO",
           totalPedidos: conceptosNormalizados.length,
         }),
         subtotal,
@@ -122,22 +124,30 @@ export async function POST(req: NextRequest) {
         total,
         totalPiezas: conceptosNormalizados.length,
         pesoTotalKg: 0,
-        items: {
-          create: conceptosNormalizados.map((c) => ({
-            sku: c.orderName,
-            descripcion: "Venta",
-            cantidad: 1,
-            precioUnitario: c.base,
-            base: c.base,
-            iva: c.iva,
-            importe: c.total,
-            claveProdServ: "01010101",
-            claveUnidad: "ACT",
-          })),
-        },
       },
     });
     tempDocId = doc.id;
+
+    // Insertar partidas en bloques para evitar timeouts con 9,000+ pedidos
+    const itemsData = conceptosNormalizados.map((c) => ({
+      documentoId: doc.id,
+      sku: c.orderName,
+      descripcion: "Venta",
+      cantidad: 1,
+      precioUnitario: c.base,
+      base: c.base,
+      iva: c.iva,
+      importe: c.total,
+      claveProdServ: "01010101",
+      claveUnidad: "ACT",
+    }));
+
+    const CHUNK_SIZE = 1000;
+    for (let i = 0; i < itemsData.length; i += CHUNK_SIZE) {
+      await prisma.documentoItem.createMany({
+        data: itemsData.slice(i, i + CHUNK_SIZE),
+      });
+    }
 
     // 5. Timbrar con PAC de la empresa activa
     const pac = getPacClient(
@@ -197,63 +207,127 @@ export async function POST(req: NextRequest) {
       })),
     };
 
-    const result = await pac.timbrar(payload, { simularFalla });
+    const runTimbrado = async () => {
+      const result = await pac.timbrar(payload, { simularFalla });
 
-    if (!result.success) {
-      // Limpiar borrador temporal para no bloquear futuros reintentos
+      if (!result.success) {
+        if (isMassive) {
+          await prisma.documento.update({
+            where: { id: doc.id },
+            data: {
+              estado: "ERROR",
+              infoGlobal: JSON.stringify({
+                periodicidad: periodicidadFinal,
+                meses: mesFinal,
+                año: anioFinal,
+                origen: body.canal === "tiktok" ? "TIKTOK_MENUDEO" : "SHOPIFY_MENUDEO",
+                totalPedidos: conceptosNormalizados.length,
+                errorMessage: result.errorMessage || "Error al timbrar Factura Global con Factura.com.",
+              }),
+            },
+          });
+          await prisma.bitacoraEvento.create({
+            data: {
+              documentoId: doc.id,
+              tipo: "ERROR_PAC",
+              descripcion: result.errorMessage || "Error al timbrar Factura Global con Factura.com.",
+            },
+          });
+          return null;
+        }
+        return { error: result.errorMessage || "Error al timbrar Factura Global con Factura.com.", errorCode: result.errorCode };
+      }
+
+      const timbre = await prisma.timbreFiscal.create({
+        data: {
+          documentoId: doc.id,
+          uuid: result.uuid!,
+          fechaTimbrado: new Date(result.fechaTimbrado!),
+          noCertificadoSat: result.noCertificadoSat!,
+          selloCfd: result.selloCfd!,
+          selloSat: result.selloSat!,
+          cadenaOriginal: result.cadenaOriginal!,
+          xmlContent: result.xmlContent!,
+          estado: "VIGENTE",
+        },
+      });
+
+      await prisma.documento.update({
+        where: { id: doc.id },
+        data: { estado: "TIMBRADO" },
+      });
+
+      await prisma.bitacoraEvento.create({
+        data: {
+          documentoId: doc.id,
+          tipo: "TIMBRADO",
+          descripcion: `Factura Global (${mesFinal}/${anioFinal}, ${conceptosNormalizados.length} pedidos) timbrada con UUID: ${timbre.uuid}.`,
+          detalles: JSON.stringify({
+            uuid: timbre.uuid,
+            total,
+            mes: mesFinal,
+            anio: anioFinal,
+            pedidos: conceptosNormalizados.length,
+          }),
+        },
+      });
+
+      return { timbre };
+    };
+
+    if (isMassive) {
+      tempDocId = null; // No eliminar borrador en catch si ya quedó en proceso
+      void runTimbrado().catch(async (err) => {
+        console.error("Error en timbrado global asíncrono:", err);
+        try {
+          await prisma.documento.update({
+            where: { id: doc.id },
+            data: {
+              estado: "ERROR",
+              infoGlobal: JSON.stringify({
+                periodicidad: periodicidadFinal,
+                meses: mesFinal,
+                año: anioFinal,
+                totalPedidos: conceptosNormalizados.length,
+                errorMessage: err?.message || "Error inesperado al timbrar en segundo plano.",
+              }),
+            },
+          });
+        } catch {}
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          async: true,
+          documentoId: doc.id,
+          docNumber,
+        },
+        { status: 202 }
+      );
+    }
+
+    const syncOutcome = await runTimbrado();
+
+    if (syncOutcome && "error" in syncOutcome) {
       await prisma.documentoItem.deleteMany({ where: { documentoId: doc.id } });
       await prisma.documento.delete({ where: { id: doc.id } });
       tempDocId = null;
 
       return NextResponse.json(
         {
-          error: result.errorMessage || "Error al timbrar Factura Global con Factura.com.",
-          errorCode: result.errorCode,
+          error: syncOutcome.error,
+          errorCode: syncOutcome.errorCode,
         },
         { status: 502 }
       );
     }
 
-    // 6. Guardar TimbreFiscal y marcar TIMBRADO
-    const timbre = await prisma.timbreFiscal.create({
-      data: {
-        documentoId: doc.id,
-        uuid: result.uuid!,
-        fechaTimbrado: new Date(result.fechaTimbrado!),
-        noCertificadoSat: result.noCertificadoSat!,
-        selloCfd: result.selloCfd!,
-        selloSat: result.selloSat!,
-        cadenaOriginal: result.cadenaOriginal!,
-        xmlContent: result.xmlContent!,
-        estado: "VIGENTE",
-      },
-    });
-
-    await prisma.documento.update({
-      where: { id: doc.id },
-      data: { estado: "TIMBRADO" },
-    });
-
-    await prisma.bitacoraEvento.create({
-      data: {
-        documentoId: doc.id,
-        tipo: "TIMBRADO",
-        descripcion: `Factura Global Shopify (${mesFinal}/${anioFinal}, ${conceptosNormalizados.length} pedidos) timbrada con UUID: ${timbre.uuid}.`,
-        detalles: JSON.stringify({
-          uuid: timbre.uuid,
-          total,
-          mes: mesFinal,
-          anio: anioFinal,
-          pedidos: conceptosNormalizados.length,
-        }),
-      },
-    });
-
     return NextResponse.json({
       success: true,
       documentoId: doc.id,
-      uuid: timbre.uuid,
-      timbre,
+      uuid: syncOutcome!.timbre.uuid,
+      timbre: syncOutcome!.timbre,
     });
   } catch (error: any) {
     console.error("Error en /api/global-shopify/timbrar:", error);

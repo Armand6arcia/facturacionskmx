@@ -207,9 +207,16 @@ export default function FacturaGlobalShopifyPage() {
     };
   }, [pedidosSeleccionados]);
 
+  const [timbrandoMsg, setTimbrandoMsg] = useState<string>("Timbrando Factura Global...");
+
   const handleTimbrar = async () => {
     if (pedidosSeleccionados.length === 0) return;
     setTimbrando(true);
+    setTimbrandoMsg(
+      pedidosSeleccionados.length > 400
+        ? `Enviando ${pedidosSeleccionados.length.toLocaleString("es-MX")} pedidos al PAC en segundo plano...`
+        : "Timbrando Factura Global..."
+    );
     setPacError(null);
 
     try {
@@ -217,7 +224,11 @@ export default function FacturaGlobalShopifyPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          pedidos: pedidosSeleccionados,
+          canal,
+          pedidos: pedidosSeleccionados.map((p) => ({
+            orderName: p.orderName,
+            total: p.total,
+          })),
           periodicidad,
           meses,
           año: Number(año),
@@ -227,9 +238,50 @@ export default function FacturaGlobalShopifyPage() {
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(
+          `El servidor respondió HTTP ${res.status} (respuesta no-JSON). Si eran miles de pedidos, revisa Historial CFDI antes de reintentar.`
+        );
+      }
+
       if (!res.ok) {
-        throw new Error(data.error || "Error al timbrar la Factura Global.");
+        throw new Error(data?.error || `Error HTTP ${res.status} al timbrar la Factura Global.`);
+      }
+
+      if (data?.async && data?.documentoId) {
+        setTimbrandoMsg(
+          `Timbrando ${pedidosSeleccionados.length.toLocaleString("es-MX")} pedidos con el SAT (sin timeout)...`
+        );
+        for (let attempt = 0; attempt < 120; attempt++) {
+          await new Promise((r) => setTimeout(r, 3000));
+          const pollRes = await fetch(`/api/documentos/${data.documentoId}`, {
+            cache: "no-store",
+          });
+          if (!pollRes.ok) continue;
+          const pollJson = await pollRes.json();
+          const doc = pollJson?.documento;
+          if (!doc) continue;
+
+          if (doc.estado === "TIMBRADO") {
+            router.push(`/factura/${data.documentoId}`);
+            return;
+          }
+          if (doc.estado === "ERROR") {
+            let errMsg = "Error al timbrar Factura Global con el PAC.";
+            try {
+              const info = doc.infoGlobal ? JSON.parse(doc.infoGlobal) : null;
+              if (info?.errorMessage) errMsg = info.errorMessage;
+            } catch {}
+            throw new Error(errMsg);
+          }
+        }
+        throw new Error(
+          "El timbrado sigue procesándose en el servidor. Revisa en Historial CFDI en unos momentos."
+        );
       }
 
       router.push(`/factura/${data.documentoId}`);
@@ -684,7 +736,7 @@ export default function FacturaGlobalShopifyPage() {
                 {timbrando ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Timbrando Factura Global...
+                    {timbrandoMsg}
                   </>
                 ) : (
                   <>

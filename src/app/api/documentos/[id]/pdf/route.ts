@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { FacturaComPacClient } from "@/lib/pac/factura-com";
+import { generateCfdiPdfFromXml } from "@/lib/pdf/cfdi-pdf-generator";
 
 export async function GET(
   req: NextRequest,
@@ -19,12 +20,28 @@ export async function GET(
       );
     }
 
+    const sourceParam = req.nextUrl.searchParams.get("source");
+    const preferLocal =
+      sourceParam === "local" || (doc.totalPiezas || 0) > 150;
+
+    if (preferLocal && doc.timbre.xmlContent) {
+      const pdfBuffer = await generateCfdiPdfFromXml(doc.timbre.xmlContent);
+      const filename = `Factura_${doc.serie || "F"}_${doc.folio || "1"}_${doc.timbre.uuid}.pdf`;
+      return new NextResponse(new Uint8Array(pdfBuffer), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+        },
+      });
+    }
+
     const apiKey = doc.empresa?.apiKey || process.env.FACTURA_COM_API_KEY || process.env.FACTURACOM_API_KEY;
     const secretKey = doc.empresa?.secretKey || process.env.FACTURA_COM_SECRET_KEY || process.env.FACTURACOM_SECRET_KEY;
     const environment = doc.empresa?.ambiente || process.env.FACTURA_COM_ENVIRONMENT;
     const hasFacturaKeys = Boolean(apiKey && secretKey);
 
-    if (hasFacturaKeys && doc.timbre.uuid) {
+    if (hasFacturaKeys && doc.timbre.uuid && sourceParam !== "local") {
       try {
         const client = new FacturaComPacClient({ apiKey, secretKey, environment });
         const pdfData = await client.obtenerPdf(doc.timbre.uuid);
@@ -45,6 +62,17 @@ export async function GET(
         });
       } catch (pacErr: any) {
         console.warn("Factura.com PDF direct fetch fallback:", pacErr.message);
+        if (doc.timbre.xmlContent) {
+          const pdfBuffer = await generateCfdiPdfFromXml(doc.timbre.xmlContent);
+          const filename = `Factura_${doc.serie || "F"}_${doc.folio || "1"}_${doc.timbre.uuid}.pdf`;
+          return new NextResponse(new Uint8Array(pdfBuffer), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/pdf",
+              "Content-Disposition": `attachment; filename="${filename}"`,
+            },
+          });
+        }
       }
     }
 

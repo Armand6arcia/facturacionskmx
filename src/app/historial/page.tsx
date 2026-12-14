@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   RefreshCw,
   Trash2,
+  Upload,
 } from "lucide-react";
 
 export default function HistorialPage() {
@@ -27,6 +28,58 @@ export default function HistorialPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+
+  // Sync XML modal state
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncUuid, setSyncUuid] = useState("");
+  const [syncFile, setSyncFile] = useState<File | null>(null);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const handleSyncXml = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!syncUuid.trim() && !syncFile) {
+      setSyncError("Ingresa un UUID/UID de Factura.com o selecciona un archivo .xml.");
+      return;
+    }
+    setSyncLoading(true);
+    setSyncError(null);
+    try {
+      const formData = new FormData();
+      if (syncFile) formData.append("file", syncFile);
+      if (syncUuid.trim()) formData.append("uuidOrUid", syncUuid.trim());
+
+      const savedEmpresaId =
+        document.cookie.match(/sk_active_empresa_id=([^;]+)/)?.[1] ||
+        localStorage.getItem("sk_active_empresa_id");
+      if (savedEmpresaId && savedEmpresaId !== "ALL") {
+        formData.append("empresaId", decodeURIComponent(savedEmpresaId));
+      }
+
+      const res = await fetch("/api/documentos/sync-xml", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "No se pudo sincronizar el XML.");
+      }
+
+      setSyncModalOpen(false);
+      setSyncUuid("");
+      setSyncFile(null);
+      fetchData();
+      alert(
+        data.alreadyExists
+          ? `El CFDI ${data.uuid} ya estaba sincronizado.`
+          : `CFDI ${data.uuid} sincronizado correctamente (${data.conceptos || 0} conceptos).`
+      );
+    } catch (err: any) {
+      setSyncError(err.message || "Error al sincronizar el XML.");
+    } finally {
+      setSyncLoading(false);
+    }
+  };
 
   const handleEliminarBorrador = async (id: string, docNumber: string) => {
     if (
@@ -121,14 +174,94 @@ export default function HistorialPage() {
           </div>
         </div>
 
-        <button
-          onClick={fetchData}
-          className="flex items-center gap-2 px-3 py-1.5 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Actualizar
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSyncError(null);
+              setSyncModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-lg text-xs font-semibold transition cursor-pointer shadow-xs"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Sincronizar XML (Factura.com)
+          </button>
+          <button
+            onClick={fetchData}
+            className="flex items-center gap-2 px-3 py-1.5 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Actualizar
+          </button>
+        </div>
       </div>
+
+      {syncModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSyncXml}
+            className="bg-white rounded-2xl border shadow-xl max-w-md w-full p-6 space-y-4"
+          >
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Sincronizar CFDI desde Factura.com
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Jala un CFDI timbrado en Factura.com por su UUID/UID o sube el archivo .xml para registrarlo y generar su PDF local sin timeout.
+              </p>
+            </div>
+
+            {syncError && (
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                {syncError}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                UUID o UID de Factura.com (opcional si subes XML)
+              </label>
+              <input
+                type="text"
+                value={syncUuid}
+                onChange={(e) => setSyncUuid(e.target.value)}
+                placeholder="Ej. d9899869-d445-46e6-bc1a-390cc3ba2098"
+                className="w-full px-3 py-2 text-xs font-mono border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                O subir archivo .xml descargado de Factura.com
+              </label>
+              <input
+                type="file"
+                accept=".xml,text/xml,application/xml"
+                onChange={(e) => setSyncFile(e.target.files?.[0] || null)}
+                className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSyncModalOpen(false)}
+                disabled={syncLoading}
+                className="px-4 py-2 rounded-lg border text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={syncLoading}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
+              >
+                {syncLoading ? "Sincronizando..." : "Sincronizar XML"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b">
