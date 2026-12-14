@@ -124,18 +124,27 @@ describe("tiktok-global-parser (TikTok Shop OrderSKUList -> Factura Global)", ()
       ["587497368967087637", "Completado", "Return/Refund", "MXN 344.00", "MXN 344.00", "11/12/2026 10:00:00 AM", "11/12/2026 10:01:00 AM"],
       ["587496123108591091", "Completado", "", "MXN 0.00", "", "11/14/2026 12:00:00 PM", "11/14/2026 12:01:00 PM"],
       ["587499999999999999", "Completado", "", "MXN 1,160.00", "", "11/20/2026 01:00:00 PM", "11/20/2026 01:01:00 PM"],
+      // Reembolso parcial en 2 de 3 SKUs: NO se excluye, se descuenta la suma de reembolsos (244.53 + 921.57 = 1166.10)
+      ["587193273656313604", "Enviado", "", "MXN 1,874.04", "", "11/25/2026 01:00:00 PM", "11/25/2026 01:01:00 PM"],
+      ["587193273656313604", "Enviado", "", "MXN 1,874.04", "MXN 244.53", "11/25/2026 01:00:00 PM", "11/25/2026 01:01:00 PM"],
+      ["587193273656313604", "Enviado", "", "MXN 1,874.04", "MXN 921.57", "11/25/2026 01:00:00 PM", "11/25/2026 01:01:00 PM"],
     ]);
 
     const res = parseTikTokGlobalFile(buffer, "tiktok-filtros.xlsx");
 
-    expect(res.pedidosValidos.map((p) => p.orderName)).toEqual(["587499999999999999"]);
+    expect(res.pedidosValidos.map((p) => p.orderName)).toEqual([
+      "587499999999999999",
+      "587193273656313604",
+    ]);
     expect(res.pedidosExcluidos.map((e) => e.orderName)).toEqual([
       "587490000000000001",
       "587497368967087637",
       "587496123108591091",
     ]);
-    expect(res.resumen.total).toBe(1160);
-    expect(res.resumen.subtotal).toBe(1000);
-    expect(res.resumen.iva).toBe(160);
+    const partial = res.pedidosValidos.find((p) => p.orderName === "587193273656313604")!;
+    expect(partial.total).toBe(707.94);
+    expect(res.resumen.total).toBe(1867.94);
+    expect(res.resumen.subtotal).toBe(1610.29);
+    expect(res.resumen.iva).toBe(257.65);
   });
 });

@@ -174,7 +174,7 @@ export function parseTikTokGlobalFile(
     if (existing) {
       existing.skuRowCount += 1;
       if (orderAmount > existing.orderAmount) existing.orderAmount = orderAmount;
-      if (orderRefundAmount > existing.orderRefundAmount) existing.orderRefundAmount = orderRefundAmount;
+      existing.orderRefundAmount = round2(existing.orderRefundAmount + orderRefundAmount);
       if (!existing.orderStatus && orderStatus) existing.orderStatus = orderStatus;
       if (!existing.cancelReturnType && cancelReturnType) existing.cancelReturnType = cancelReturnType;
       if (!existing.fechaRaw && (paidTime || createdTime)) existing.fechaRaw = paidTime || createdTime;
