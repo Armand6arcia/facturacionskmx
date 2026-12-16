@@ -21,8 +21,11 @@ export async function GET(
     }
 
     const sourceParam = req.nextUrl.searchParams.get("source");
-    const preferLocal =
-      sourceParam === "local" || (doc.totalPiezas || 0) > 150;
+    const isTikTokGlobal =
+      doc.formatoOrigen === "TIKTOK_GLOBAL" ||
+      doc.formatoOrigen === "XML_SYNC_GLOBAL" ||
+      (typeof doc.infoGlobal === "string" && doc.infoGlobal.includes("TIKTOK_MENUDEO"));
+    const preferLocal = sourceParam === "local" || isTikTokGlobal;
 
     if (preferLocal && doc.timbre.xmlContent) {
       const pdfBuffer = await generateCfdiPdfFromXml(doc.timbre.xmlContent);
@@ -62,7 +65,7 @@ export async function GET(
         });
       } catch (pacErr: any) {
         console.warn("Factura.com PDF direct fetch fallback:", pacErr.message);
-        if (doc.timbre.xmlContent) {
+        if (isTikTokGlobal && doc.timbre.xmlContent) {
           const pdfBuffer = await generateCfdiPdfFromXml(doc.timbre.xmlContent);
           const filename = `Factura_${doc.serie || "F"}_${doc.folio || "1"}_${doc.timbre.uuid}.pdf`;
           return new NextResponse(new Uint8Array(pdfBuffer), {

@@ -256,20 +256,23 @@ export default function FacturaPage() {
           <button
             onClick={handleDownloadPdf}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-[#183661] hover:bg-[#122847] text-white rounded-xl text-xs font-semibold shadow-sm transition"
-            title="Descargar PDF (usa generación local rápida para facturas masivas)"
+            title="Descargar PDF de Factura.com"
           >
             <FileText className="h-4 w-4" />
             Descargar PDF Oficial
           </button>
 
-          <button
-            onClick={() => window.open(`/api/documentos/${docId}/pdf?source=local`, "_blank")}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-            title="Generar PDF directamente desde el XML timbrado (sin timeout)"
-          >
-            <FileText className="h-4 w-4" />
-            PDF desde XML
-          </button>
+          {(documento.formatoOrigen === "TIKTOK_GLOBAL" ||
+            documento.formatoOrigen === "XML_SYNC_GLOBAL") && (
+            <button
+              onClick={() => window.open(`/api/documentos/${docId}/pdf?source=local`, "_blank")}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+              title="Generar PDF directamente desde el XML timbrado (sin timeout)"
+            >
+              <FileText className="h-4 w-4" />
+              PDF desde XML
+            </button>
+          )}
 
           <button
             onClick={() => window.print()}

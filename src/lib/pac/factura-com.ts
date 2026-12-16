@@ -400,8 +400,8 @@ export class FacturaComPacClient implements PacClient {
         try {
           const detalle = await this.obtenerClienteDetallePorRfc(rfc);
           if (
-            detalle?.razons &&
-            detalle.razons.trim().toUpperCase() !== "PUBLICO EN GENERAL"
+            detalle?.razonSocial &&
+            detalle.razonSocial.trim().toUpperCase() !== "PUBLICO EN GENERAL"
           ) {
             await this.request(
               "POST",
